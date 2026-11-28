@@ -15,6 +15,28 @@ from urllib.parse import parse_qsl, urlencode, urlparse, urlsplit, urlunsplit
 
 from fetchers.base import ContentItem
 
+BEIJING_TZ = timezone(timedelta(hours=8))
+
+
+def _as_utc(value: datetime) -> datetime:
+    return value.astimezone(timezone.utc) if value.tzinfo else value.replace(tzinfo=timezone.utc)
+
+
+def beijing_time(value: datetime) -> datetime:
+    """抓取器使用无时区的 UTC 时间。"""
+    return _as_utc(value).astimezone(BEIJING_TZ)
+
+
+def published_today(item: ContentItem, now: datetime) -> bool:
+    """只接受有发布时间依据的当天条目，排除聚合站的转载时间。"""
+    if item.published_at is None or item.source == "AIHOT" or item.source.startswith("Reddit"):
+        return False
+    extra = item.extra or {}
+    if extra.get("rss_update_only") or (extra.get("hn_url") and item.url != extra["hn_url"]):
+        return False
+    published = beijing_time(item.published_at)
+    return published.date() == now.date() and published <= now
+
 
 @lru_cache(maxsize=4096)
 def normalize_title(title: str) -> str:
@@ -159,7 +181,7 @@ def deduplicate_items(
         lead = max(members, key=lambda m: _lead_key(m, tiers))
         lead.extra = lead.extra or {}
         families = sorted({source_family(m.source) for m in members if m.source})
-        times = [m.published_at for m in members if m.published_at]
+        times = [_as_utc(m.published_at).replace(tzinfo=None) for m in members if m.published_at]
 
         if len(members) > 1:
             # 合并信号：热度取最大，描述取最完整，时间记录首次与最近一次出现
@@ -198,10 +220,10 @@ def latest_time(item: ContentItem) -> Optional[datetime]:
     value = (item.extra or {}).get("latest_at")
     if value:
         try:
-            return datetime.fromisoformat(value)
+            return _as_utc(datetime.fromisoformat(value)).replace(tzinfo=None)
         except ValueError:
             pass
-    return item.published_at
+    return _as_utc(item.published_at).replace(tzinfo=None) if item.published_at else None
 
 
 def filter_fresh(

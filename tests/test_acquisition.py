@@ -19,6 +19,8 @@ from pipeline import (
     canonical_url,
     deduplicate_items,
     filter_fresh,
+    published_today,
+    beijing_time,
     select_diverse_candidates,
     source_family,
 )
@@ -28,6 +30,23 @@ with mock.patch("dotenv.load_dotenv"):
     import main
 
 NOW = datetime(2026, 10, 2, 12, 0)
+
+
+class TodaySelectionTest(OfflineTestCase):
+    def test_beijing_boundary_and_unverified_timestamps(self):
+        now = beijing_time(NOW)
+        for timestamp, extra, expected in (
+            (datetime(2026, 10, 1, 15, 59), {}, False),
+            (datetime(2026, 10, 1, 16), {}, True),
+            (datetime(2026, 10, 2, 13), {}, False),
+            (NOW, {"rss_update_only": True}, False),
+            (NOW, {"hn_url": "https://news.ycombinator.com/item?id=1"}, False),
+            (None, {}, False),
+        ):
+            with self.subTest(timestamp=timestamp, extra=extra):
+                story = item(1, **extra)
+                story.published_at = timestamp
+                self.assertEqual(published_today(story, now), expected)
 
 
 def item(i, source="Hacker News", url=None, title=None, score=0, hours_ago=None, **extra):

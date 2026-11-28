@@ -1,6 +1,6 @@
 """
 AI 筛选评分模块
-支持 DeepSeek / OpenAI / Anthropic
+支持 DeepSeek / OpenAI / Anthropic / OpenRouter
 """
 import json
 import math
@@ -103,7 +103,7 @@ class AIFilter:
     def __init__(self, provider: str = None, history: List[str] = None):
         """
         Args:
-            provider: AI 提供商 (deepseek/openai/anthropic)
+            provider: AI 提供商 (deepseek/openai/anthropic/openrouter)
             history: 近期已推送的标题（「MM-DD 中文标题」），用于判断重复与后续进展
         """
         self.provider = provider or config.AI_PROVIDER
@@ -124,6 +124,8 @@ class AIFilter:
             return config.OPENAI_API_KEY
         elif self.provider == "anthropic":
             return config.ANTHROPIC_API_KEY
+        elif self.provider == "openrouter":
+            return config.OPENROUTER_API_KEY
         return ""
     
     def _call_llm(self, prompt: str) -> str:
@@ -138,7 +140,7 @@ class AIFilter:
             return self._call_openai_compatible(prompt, api_key)
     
     def _call_openai_compatible(self, prompt: str, api_key: str) -> str:
-        """调用 OpenAI 兼容 API (OpenAI / DeepSeek)"""
+        """调用 OpenAI 兼容 API (OpenAI / DeepSeek / OpenRouter)"""
         resp = requests.post(
             f"{self.model_config['base_url']}/chat/completions",
             headers={
@@ -154,7 +156,12 @@ class AIFilter:
             timeout=60
         )
         resp.raise_for_status()
-        return resp.json()["choices"][0]["message"]["content"]
+        choice = resp.json()["choices"][0]
+        content = choice["message"].get("content")
+        if not isinstance(content, str) or not content.strip():
+            reason = choice.get("finish_reason") or "unknown"
+            raise ValueError(f"{self.provider} returned no text (finish_reason: {reason})")
+        return content
     
     def _call_anthropic(self, prompt: str, api_key: str) -> str:
         """调用 Anthropic API"""

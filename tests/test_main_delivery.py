@@ -6,6 +6,7 @@ import io
 import os
 import tempfile
 import unittest
+from datetime import datetime, timedelta, timezone
 from unittest import mock
 
 from tests import OfflineTestCase
@@ -25,6 +26,7 @@ def _items(*_args):
             url=f"https://example.com/{i}",
             source="Hacker News",
             score=100 - i,
+            published_at=datetime.now(timezone.utc) - timedelta(seconds=1),
         )
         for i in range(3)
     ]
@@ -73,6 +75,17 @@ class MainDeliveryTest(OfflineTestCase):
                 self._mock_feishu_response({"code": 0}) as post:
             self.assertEqual(self._run(), 0)
         post.assert_called_once()
+
+    def test_split_delivery_records_only_accepted_cards(self):
+        entries = _items() + [main.ContentItem(id="fourth", title="Fourth", url="https://example.com/4", source="Test")]
+        history = mock.Mock()
+        with mock.patch.object(main.config, "FEISHU_WEBHOOK_URL", WEBHOOK), \
+                mock.patch.object(main.FeishuBot, "send_daily_digest", side_effect=[True, False]) as send, \
+                contextlib.redirect_stdout(io.StringIO()):
+            self.assertFalse(main.push_to_feishu(entries, "2026-11-28", history))
+        self.assertEqual(send.call_count, 2)
+        history.record.assert_called_once_with(entries[:3])
+        history.save.assert_called_once()
 
     def test_missing_webhook_is_skipped_successfully(self):
         with mock.patch.object(main.config, "FEISHU_WEBHOOK_URL", ""), \

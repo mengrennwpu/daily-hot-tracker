@@ -1,11 +1,14 @@
 """
 飞书推送模块
 """
-import json
+import base64
+import hmac
+import time
 import requests
 from datetime import datetime
 from typing import List
 from fetchers.base import ContentItem
+from pipeline import BEIJING_TZ, beijing_time
 import config
 
 
@@ -14,6 +17,7 @@ class FeishuBot:
     
     def __init__(self, webhook_url: str = None):
         self.webhook_url = webhook_url or config.FEISHU_WEBHOOK_URL
+        self.webhook_secret = config.FEISHU_WEBHOOK_SECRET
         
     def send_text(self, text: str) -> bool:
         """发送纯文本消息"""
@@ -111,13 +115,13 @@ class FeishuBot:
 
     SECTION_ORDER = ["模型发布", "产品发布", "行业动态", "论文研究", "技巧与观点"]
 
-    def send_daily_digest(self, items: List[ContentItem]) -> bool:
+    def send_daily_digest(self, items: List[ContentItem], *, day: str = "", label: str = "") -> bool:
         if not items:
             return False
 
         elements = []
 
-        today = datetime.now().strftime("%Y-%m-%d")
+        today = day or datetime.now(BEIJING_TZ).strftime("%Y-%m-%d")
         elements.append({
             "tag": "markdown",
             "content": f"📅 **{today}** | 精选 {len(items)} 条高价值内容"
@@ -148,6 +152,8 @@ class FeishuBot:
                     title_text = f"🔄 后续 · {title_text}"
                 summary_text = item.ai_summary if item.ai_summary else item.description[:100]
                 source_text = self._format_source(item)
+                if item.published_at is not None:
+                    source_text += f" · {beijing_time(item.published_at):%H:%M} 北京时间"
                 content_md = (
                     f"**{idx}. [{title_text}]({item.url})**\n"
                     f"{summary_text}\n"
@@ -176,6 +182,8 @@ class FeishuBot:
                     title_text = f"🔄 后续 · {title_text}"
                 summary_text = item.ai_summary if item.ai_summary else item.description[:100]
                 source_text = self._format_source(item)
+                if item.published_at is not None:
+                    source_text += f" · {beijing_time(item.published_at):%H:%M} 北京时间"
                 content_md = (
                     f"**{idx}. [{title_text}]({item.url})**\n"
                     f"{summary_text}\n"
@@ -202,7 +210,7 @@ class FeishuBot:
             "header": {
                 "title": {
                     "tag": "plain_text",
-                    "content": "📰 AI 每日精选"
+                    "content": f"📰 AI 每日精选 · {label}" if label else "📰 AI 每日精选"
                 },
                 "template": "blue"
             },
@@ -268,6 +276,13 @@ class FeishuBot:
     def _send(self, payload: dict) -> bool:
         """发送请求"""
         try:
+            if self.webhook_secret:
+                timestamp = str(int(time.time()))
+                # 飞书用「时间戳 + 换行 + 密钥」作为 HMAC 密钥，对空消息签名。
+                key = f"{timestamp}\n{self.webhook_secret}".encode("utf-8")
+                signature = base64.b64encode(hmac.digest(key, b"", "sha256"))
+                payload = {**payload, "timestamp": timestamp, "sign": signature.decode("ascii")}
+
             resp = requests.post(
                 self.webhook_url,
                 headers={"Content-Type": "application/json"},
@@ -277,13 +292,19 @@ class FeishuBot:
             resp.raise_for_status()
             
             result = resp.json()
-            if result.get("code") == 0 or result.get("StatusCode") == 0:
+            code = result.get("code", result.get("StatusCode"))
+            if code == 0:
                 print("[Feishu] Message sent successfully")
                 return True
             else:
-                print(f"[Feishu] Send failed: {result}")
+                safe_code = code if type(code) is int else "unknown"
+                print(f"[Feishu] Send failed (code: {safe_code})")
                 return False
-                
+
+        except requests.HTTPError as e:
+            status = e.response.status_code if e.response is not None else "unknown"
+            print(f"[Feishu] HTTP request failed (status: {status})")
+            return False
         except Exception as e:
-            print(f"[Feishu] Error sending message: {e}")
+            print(f"[Feishu] Error sending message: {type(e).__name__}")
             return False

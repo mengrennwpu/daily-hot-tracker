@@ -62,7 +62,7 @@ class HuggingFaceFetcher(BaseFetcher):
                 author=author,
                 score=int(paper.get("upvotes") or 0),
                 comments=int(row.get("numComments") or 0),
-                published_at=parse_date(row.get("publishedAt") or paper.get("publishedAt")),
+                published_at=parse_date(paper.get("publishedAt") or row.get("publishedAt")),
                 extra={"arxiv_id": paper_id, "ai_keywords": paper.get("ai_keywords") or []},
             ))
         items.sort(key=lambda x: x.score, reverse=True)

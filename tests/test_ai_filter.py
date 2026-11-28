@@ -11,6 +11,29 @@ from fetchers.base import ContentItem
 from tests import OfflineTestCase
 
 
+class OpenRouterTests(OfflineTestCase):
+    @mock.patch("ai_filter.requests.post")
+    def test_reports_empty_completion_before_json_parsing(self, post):
+        post.return_value.json.return_value = {
+            "choices": [{"message": {"content": None}, "finish_reason": "length"}],
+        }
+        with mock.patch.object(config, "OPENROUTER_API_KEY", "test-key"):
+            with self.assertRaisesRegex(ValueError, "openrouter returned no text.*length"):
+                AIFilter(provider="openrouter")._call_llm("test prompt")
+
+    @mock.patch("ai_filter.requests.post")
+    def test_routes_prompt_to_openrouter_with_its_own_key(self, post):
+        post.return_value.json.return_value = {
+            "choices": [{"message": {"content": "[]"}}],
+        }
+        with mock.patch.object(config, "OPENROUTER_API_KEY", "test-key", create=True):
+            self.assertEqual(AIFilter(provider="openrouter")._call_llm("test prompt"), "[]")
+
+        self.assertEqual(post.call_args.args[0], "https://openrouter.ai/api/v1/chat/completions")
+        self.assertEqual(post.call_args.kwargs["headers"]["Authorization"], "Bearer test-key")
+        self.assertEqual(post.call_args.kwargs["json"]["model"], config.AI_MODELS["openrouter"]["model"])
+
+
 def _items(n=3):
     return [
         ContentItem(id=f"t_{i}", title=f"Title {i}", url=f"https://example.com/{i}", source="Test")

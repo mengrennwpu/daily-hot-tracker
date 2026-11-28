@@ -7,7 +7,7 @@ import json
 import os
 import tempfile
 import unittest
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from unittest import mock
 
 from ai_filter import AIFilter
@@ -125,7 +125,9 @@ class MainMemoryTest(OfflineTestCase):
         self.addCleanup(self.tmp.cleanup)
         self.path = os.path.join(self.tmp.name, "history.json")
         for patcher in (
-            mock.patch.object(main, "fetch_all_sources", side_effect=lambda *_: [pushed()]),
+            mock.patch.object(main, "fetch_all_sources", side_effect=lambda *_: [
+                pushed(published_at=datetime.now(timezone.utc) - timedelta(seconds=1)),
+            ]),
             mock.patch.object(main, "generate_rss_feed", return_value=""),
             mock.patch.object(main, "write_run_log"),
             mock.patch.object(main.config, "HISTORY_PATH", self.path),

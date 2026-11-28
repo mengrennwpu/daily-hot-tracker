@@ -25,8 +25,8 @@
   - **并发抓取 + 信源健康报告**: 各来源并发抓取，日志按来源分组；每次运行在 `logs/` 写入各源状态、耗时与全部候选的排序信号
   - **跨源合并**: 先按归一化 URL（去追踪参数、arxiv 各版本与 HF Papers 统一）合并，再按标题相似度合并；代表条目优先官方一手信源，并记录被几个独立来源报道
   - **综合排序分**: 来源内互动分位数（不同平台分数不可直接比）+ 信源分级 + 24 小时半衰的时效 + 多源佐证
-  - **时效窗口**: 默认丢弃最近一次出现已超过 72 小时的内容（榜单类无时间的条目保留）
-  - **候选多样性**: 送 AI 的 40 条候选中，单一来源族（如 Reddit、ArXiv）最多 10 条
+  - **当天资讯**: 只收北京时间当天、具有可用发布时间的内容，跳过仅有转载、榜单或更新记录的条目。
+  - **候选多样性**: 默认最多送 60 条候选给 AI，单一来源族最多 10 条。
   - **原文补抓**: 对描述不足的候选抓取原文正文（GitHub / HF 模型读 README），可选 Jina Reader 兜底
 
 - **🧠 推送记忆（跨天去重）**
@@ -37,7 +37,7 @@
 
 - **🧠 AI 智能处理**
   - **关键词预筛选**: 英文关键词按词边界匹配（此前 "AI" 会误命中 "said"、"paid"），支持中文关键词；ArXiv、HF、AIHOT 等 AI 垂直源免筛
-  - **智能评分**: 1-10 分，保留 6 分以上的 Top 10（GitHub Trending 每天最多 2 条且需 8 分以上）
+  - **智能评分**: 1–10 分，从至少 6 分的条目中最多选 50 条。
   - **中文简讯**: 根据标题、来源描述和补抓的原文摘录（批量评分时取前 600 字）撰写不超过 140 字的中文简讯；评分时同时提供信源等级、独立来源数和热度作为重要性参考
   - **5 大版块分类**: 🧠 模型发布 / 🚀 产品发布 / 📊 行业动态 / 📝 论文研究 / 💡 技巧与观点
   - **结果校验**: 模型返回的评分、编号、分类和字段类型会被校验，缺失或不合法的条目单独重试一次，仍失败则丢弃
@@ -45,7 +45,7 @@
 - **📱 输出**
   - **飞书卡片消息（可选）**: 按版块分组展示。未配置 Webhook 时跳过推送；已配置但推送失败时进程以非零状态退出
   - **RSS Feed**: 本地运行默认生成 `output/feed.xml`。仓库自带的 workflow 使用 `--no-rss`，也不会部署 GitHub Pages，如需对外订阅请自行托管
-  - 仓库自带的 workflow 每天 **UTC 22:30（北京时间 06:30）** 定时运行
+  - 仓库自带的 workflow 每天 **UTC 12:30（北京时间 20:30）** 定时运行。
 
 ## 📸 推送效果预览
 
@@ -84,7 +84,7 @@
 5. **手动触发测试**:
    在 `Actions` -> `Daily Hot Tracker` -> `Run workflow` 手动运行一次。
 6. **定时运行**:
-   默认每天 **北京时间 06:30**（cron `30 22 * * *`，UTC）运行。如需其他时间，请修改 `.github/workflows/daily.yml` 中的 cron。
+   默认每天 **北京时间 20:30**（cron `30 12 * * *`，UTC）运行。如需其他时间，请修改 `.github/workflows/daily.yml` 中的 cron。
 
 ### 方式二：本地运行
 
@@ -113,7 +113,7 @@
    python main.py
 
    # 常用选项
-   python main.py --limit 5            # 最终保留 5 条（默认 10）
+   python main.py --limit 5            # 最多保留 5 条（默认 50）
    python main.py --no-ai              # 不调用 AI，按热度排序（无中文简讯）
    python main.py --dry-run            # 不推送飞书，但仍会抓取、调用 AI 并生成 RSS
    python main.py --no-push            # 同上，跳过飞书推送
@@ -139,14 +139,15 @@
 
 | 变量 | 说明 |
 |------|------|
-| `AI_PROVIDER` | `deepseek`（默认）/ `openai` / `anthropic` |
-| `DEEPSEEK_API_KEY` / `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` | 与 `AI_PROVIDER` 对应的 Key，只需配置一个 |
+| `AI_PROVIDER` | `deepseek`（默认）/ `openai` / `anthropic` / `openrouter` |
+| `DEEPSEEK_API_KEY` / `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` / `OPENROUTER_API_KEY` | 与 `AI_PROVIDER` 对应的 Key，只需配置一个 |
+| `OPENROUTER_MODEL` | 默认 `openrouter/free`，也可指定 [免费聊天模型](https://openrouter.ai/collections/free-models)的完整 ID |
 | `FEISHU_WEBHOOK_URL` | 可选，飞书机器人 Webhook |
+| `FEISHU_WEBHOOK_SECRET` | 飞书机器人开启签名校验时填写，本地通过 `.env` 配置，GitHub Actions 通过同名 Secret 配置 |
 | `PRODUCTHUNT_TOKEN` | 可选，Product Hunt API Token |
 | `RSS_OUTPUT_DIR` | 可选，RSS 输出目录，默认 `output` |
 | `JINA_READER_FALLBACK` / `JINA_API_KEY` | 可选，原文补抓失败时用 Jina Reader 渲染兜底（`true` 开启；Key 可不填但限流更严） |
-| `MAX_ITEM_AGE_HOURS` | 可选，时效窗口小时数，默认 72；`0` 关闭 |
-| `AI_CANDIDATE_LIMIT` / `MAX_CANDIDATES_PER_FAMILY` | 可选，送 AI 的候选数（默认 40）与单一来源族上限（默认 10） |
+| `AI_CANDIDATE_LIMIT` / `MAX_CANDIDATES_PER_FAMILY` | 可选，送 AI 的候选数（默认 60）与单一来源族上限（默认 10） |
 | `LOG_DIR` | 可选，运行日志目录，默认 `logs` |
 | `HISTORY_PATH` / `HISTORY_TTL_DAYS` | 可选，推送记忆文件（默认 `state/push_history.json`）与保留天数（默认 7） |
 
@@ -158,7 +159,7 @@
 - `SOURCE_TIERS` 及各源配置里的 `"tier"`: 信源分级（T1 官方一手 / T2 媒体与精选 / T3 社区与榜单）
 - `KEYWORD_EXEMPT_SOURCES`: 跳过关键词预筛选的 AI 垂直源
 - `SOURCE_ITEM_LIMITS`: 单个来源的条目上限（RSS 默认 60）
-- `TOP_N_ITEMS`: 每天保留条数的配置默认值（10）。注意：命令行 `--limit` 默认值也是 10，且运行时总会覆盖该配置，因此只修改 `TOP_N_ITEMS` 不会生效；请使用 `python main.py --limit N` 调整条数（GitHub Actions 中需在 workflow 的运行命令里加上该参数）
+- `--limit N` 控制每份快报的条数，范围为 1–50。飞书先发最多 3 条必读，再按分类每卡最多 10 条。
 - `MIN_SCORE_THRESHOLD`: AI 评分阈值（默认 6）
 
 ## 🩺 数据源诊断
@@ -183,7 +184,7 @@ Product Hunt 会输出 API 的 HTTP 状态码和 GraphQL 错误信息（服务�
 - 截至 2026-09-29，a16z、First Round Review 订阅地址仍返回 404，已保留配置并停用。Anthropic 已改用官网新闻列表；新增并验证 Google DeepMind、Google Research 官方 RSS。Y Combinator、VentureBeat 更新较慢，可能输出 stale 警告。
 - Product Hunt：有 Token 时优先使用官方 API，但本次未使用真实 Token 验证该路径。公开页面兜底依赖当前首页结构，可能被机器人验证拦截，且拿不到发布时间。API 查询按票数排序、未加日期过滤，是否返回当日新品尚未验证。
 - Reddit RSS 经常被限流（HTTP 429）。`Retry-After` 过长时直接跳过而不等待，因此单次运行可能缺少部分社区。
-- 时效窗口依赖各来源提供的时间；Anthropic 等只有日期的页面按 UTC 零点计算，GitHub Trending、HF 趋势模型等榜单没有发布时间，不受时效窗口约束。
+- 当天过滤依赖来源提供的发布时间。GitHub Trending、HF 趋势模型等没有发布时间的条目会跳过，当天无合格内容时也会跳过推送。
 - 2026-10-02 新增的 RSS 源、HN 搜索与 Hugging Face 接口在开发环境中网络受限，未能实测，只做了离线解析测试；首次运行请查看日志或 `logs/run-*.json` 里的信源状态，失效的源改为 `enabled: False`。
 - 原文补抓只读静态 HTML，不执行 JavaScript；读不到时退回来源描述，不影响流程。补抓会对候选原文站点各发一次请求。
 - 本机网络下的抓取结果不代表 GitHub Actions 运行环境同样可用。

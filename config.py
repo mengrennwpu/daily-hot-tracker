@@ -11,9 +11,11 @@ from typing import List, Dict
 DEEPSEEK_API_KEY = os.getenv("DEEPSEEK_API_KEY", "")
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
 ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY", "")
+OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY", "")
 
 # 飞书 Webhook
 FEISHU_WEBHOOK_URL = os.getenv("FEISHU_WEBHOOK_URL", "")
+FEISHU_WEBHOOK_SECRET = os.getenv("FEISHU_WEBHOOK_SECRET", "")
 
 # Product Hunt API (可选，无 token 也能用公开数据)
 PRODUCTHUNT_TOKEN = os.getenv("PRODUCTHUNT_TOKEN", "")
@@ -25,10 +27,14 @@ JINA_API_KEY = os.getenv("JINA_API_KEY", "")
 JINA_READER_FALLBACK = os.getenv("JINA_READER_FALLBACK", "false").lower() == "true"
 
 # ==================== AI 模型配置 ====================
-# 可选: deepseek, openai, anthropic
+# 可选: deepseek, openai, anthropic, openrouter
 AI_PROVIDER = os.getenv("AI_PROVIDER", "deepseek")
 
 AI_MODELS = {
+    "openrouter": {
+        "model": os.getenv("OPENROUTER_MODEL", "").strip() or "openrouter/free",
+        "base_url": "https://openrouter.ai/api/v1",
+    },
     "deepseek": {
         "model": "deepseek-v4-flash",
         "base_url": "https://api.deepseek.com",
@@ -125,7 +131,7 @@ MAX_ITEM_AGE_HOURS_BY_SOURCE = {
 }
 
 # 送入 AI 评分的候选条数，以及单一来源族（如 Reddit、ArXiv）最多占用的名额
-AI_CANDIDATE_LIMIT = int(os.getenv("AI_CANDIDATE_LIMIT", "40"))
+AI_CANDIDATE_LIMIT = int(os.getenv("AI_CANDIDATE_LIMIT", "60"))
 MAX_CANDIDATES_PER_FAMILY = int(os.getenv("MAX_CANDIDATES_PER_FAMILY", "10"))
 
 # ==================== 推送记忆（跨天去重） ====================

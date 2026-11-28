@@ -41,7 +41,8 @@ from pipeline import (
     annotate_engagement,
     deduplicate_items,
     apply_quality_score,
-    filter_fresh,
+    beijing_time,
+    published_today,
     select_diverse_candidates,
     sort_by_final_score,
     apply_light_source_caps,
@@ -249,7 +250,7 @@ def ai_score_and_rank(items: List[ContentItem], history: List[str] = None) -> Li
     ai_filter = AIFilter(provider=config.AI_PROVIDER, history=history)
     top_items = ai_filter.filter_top(
         items, 
-        top_n=config.TOP_N_ITEMS,
+        top_n=len(items),
         min_score=config.MIN_SCORE_THRESHOLD
     )
     
@@ -257,7 +258,7 @@ def ai_score_and_rank(items: List[ContentItem], history: List[str] = None) -> Li
     return top_items
 
 
-def push_to_feishu(items: List[ContentItem]) -> bool:
+def push_to_feishu(items: List[ContentItem], day: str, history=None) -> bool:
     """推送到飞书。仅当已配置的 Webhook 推送失败时返回 False，未配置视为跳过"""
     print("\n📤 推送到飞书...")
 
@@ -266,14 +267,22 @@ def push_to_feishu(items: List[ContentItem]) -> bool:
         return True
     
     bot = FeishuBot()
-    success = bot.send_daily_digest(items)
-    
-    if success:
-        print("   ✅ 推送成功!")
-    else:
-        print("   ❌ 推送失败")
-    
-    return success
+    sections = {}
+    for item in items[3:]:
+        sections.setdefault(item.ai_category or "行业动态", []).append(item)
+    cards = [("今日必读", items[:3])]
+    for category, entries in sections.items():
+        cards.extend((category, entries[i:i + 10]) for i in range(0, len(entries), 10))
+
+    for index, (label, entries) in enumerate(cards, 1):
+        if not bot.send_daily_digest(entries, day=day, label=f"{label} {index}/{len(cards)}"):
+            print(f"   ❌ 第 {index}/{len(cards)} 张卡片发送失败")
+            return False
+        if history is not None:
+            history.record(entries)
+            history.save()
+    print(f"   ✅ 推送成功：{len(items)} 条，{len(cards)} 张卡片")
+    return True
 
 
 def print_results(items: List[ContentItem]):
@@ -297,20 +306,21 @@ def main():
     parser.add_argument("--no-push", action="store_true", help="跳过飞书推送")
     parser.add_argument("--no-rss", action="store_true", help="跳过 RSS Feed 生成")
     parser.add_argument("--dry-run", action="store_true", help="仅测试，不推送")
-    parser.add_argument("--limit", type=int, default=10, help="最终保留条数")
+    parser.add_argument("--limit", type=int, default=50, help="最终保留条数（1–50，默认 50）")
     parser.add_argument("--no-enrich", action="store_true", help="跳过原文补抓")
     parser.add_argument("--no-log", action="store_true", help="不写 logs/ 运行日志")
     parser.add_argument("--no-memory", action="store_true", help="忽略推送记忆（不判重、不记录）")
     args = parser.parse_args()
     
-    if args.limit:
-        config.TOP_N_ITEMS = args.limit
+    if not 1 <= args.limit <= 50:
+        parser.error("--limit must be between 1 and 50")
     
     try:
         # 0. 推送记忆：最近几天推过什么
+        now = beijing_time(datetime.now().astimezone())
         history = None
         if not args.no_memory:
-            history = PushHistory(config.HISTORY_PATH, ttl_days=config.HISTORY_TTL_DAYS).load()
+            history = PushHistory(config.HISTORY_PATH, ttl_days=config.HISTORY_TTL_DAYS, today=now).load()
             if history.load_error:
                 print(f"⚠️  推送记忆读取失败 ({history.load_error})，本次按无记忆运行")
             print(f"🧠 推送记忆: 近 {config.HISTORY_TTL_DAYS} 天已推送 {len(history.entries)} 条")
@@ -324,19 +334,19 @@ def main():
             return 1
         
         # 2. 热度归一 → URL/标题去重合并 → 时效过滤 → 综合评分（分级、热度、时效、多源佐证）
-        annotate_engagement(all_items)
+        today_items = [item for item in all_items if published_today(item, now)]
+        print(f"\n📅 北京时间 {now:%Y-%m-%d}：{len(today_items)} 条具有当天发布时间的内容")
+        if not today_items:
+            if not args.no_log:
+                write_run_log(health, [], [])
+            return 0
+        annotate_engagement(today_items)
         deduped_items = deduplicate_items(
-            all_items, threshold=config.TITLE_DEDUP_SIMILARITY, tiers=config.SOURCE_TIERS)
+            today_items, threshold=config.TITLE_DEDUP_SIMILARITY, tiers=config.SOURCE_TIERS)
         merged = sum(1 for item in deduped_items if (item.extra or {}).get("source_count", 1) > 1)
         print(f"\n🧹 去重后剩余 {len(deduped_items)} 条 (原 {len(all_items)} 条，其中 {merged} 条被多个来源同时报道)")
 
-        fresh_items, stale_items = filter_fresh(
-            deduped_items, config.MAX_ITEM_AGE_HOURS, overrides=config.MAX_ITEM_AGE_HOURS_BY_SOURCE)
-        if stale_items:
-            print(f"   ⏳ 丢弃 {len(stale_items)} 条超过 {config.MAX_ITEM_AGE_HOURS:g} 小时的旧内容")
-        if not fresh_items:
-            print("   ⚠️  时效过滤后无内容，回退使用全部条目")
-            fresh_items = deduped_items
+        fresh_items = deduped_items
 
         # 跨天判重（规则层）：URL 相同或原标题高度相似的已推送内容直接剔除
         if history and history.entries:
@@ -361,7 +371,7 @@ def main():
         # 4. 原文补抓 + AI 评分
         if args.no_ai:
             print("\n⏭️  跳过 AI 评分")
-            top_items = sort_by_final_score(filtered_items)[:config.TOP_N_ITEMS]
+            top_items = sort_by_final_score(filtered_items)
             for item in top_items:
                 item.ai_score = round(min(10, ((item.extra or {}).get("final_rank_score", 0)) / 10), 1)
                 item.ai_reason = "综合热度排序"
@@ -372,22 +382,17 @@ def main():
                 enrich_candidates(filtered_items)
             top_items = ai_score_and_rank(filtered_items, history.headlines() if history else None)
 
-        if not args.no_log:
-            write_run_log(health, filtered_items, top_items)
-        
-        if not top_items:
-            print("❌ 无符合条件的内容")
-            return 1
-
         # 5. 轻量防霸榜（不依赖历史存储）
         top_items = apply_light_source_caps(
             top_items,
             max_github_items=config.MAX_GITHUB_ITEMS_PER_DAY,
             min_ai_score_for_github=config.MIN_AI_SCORE_FOR_GITHUB,
-        )
+        )[:args.limit]
+        if not args.no_log:
+            write_run_log(health, filtered_items, top_items)
         if not top_items:
-            print("❌ 轻量限流后无可推送内容")
-            return 1
+            print("⏭️  今天没有符合推送条件的内容")
+            return 0
 
         # 6. 打印结果
         print_results(top_items)
@@ -402,16 +407,8 @@ def main():
 
         # 8. 推送到飞书
         if not args.no_push and not args.dry_run:
-            if not push_to_feishu(top_items):
+            if not push_to_feishu(top_items, now.date().isoformat(), history):
                 return 1
-            # 9. 记住本次推送，明天据此判重
-            if history is not None:
-                history.record(top_items)
-                try:
-                    history.save()
-                    print(f"\n🧠 已记录本次推送 {len(top_items)} 条到 {config.HISTORY_PATH}")
-                except OSError as exc:
-                    print(f"\n⚠️  推送记忆保存失败: {exc}")
         else:
             print("\n⏭️  跳过飞书推送（不记录推送记忆）")
         
