@@ -45,7 +45,7 @@
 - **📱 输出**
   - **飞书卡片消息（可选）**: 按版块分组展示。未配置 Webhook 时跳过推送；已配置但推送失败时进程以非零状态退出
   - **RSS Feed**: 本地运行默认生成 `output/feed.xml`。仓库自带的 workflow 使用 `--no-rss`，也不会部署 GitHub Pages，如需对外订阅请自行托管
-  - 仓库自带的 workflow 每天 **UTC 12:30（北京时间 20:30）** 定时运行。
+  - 仓库自带的 workflow 每天 **UTC 00:30（北京时间 08:30）** 定时运行。
 
 ## 📸 推送效果预览
 
@@ -84,7 +84,7 @@
 5. **手动触发测试**:
    在 `Actions` -> `Daily Hot Tracker` -> `Run workflow` 手动运行一次。
 6. **定时运行**:
-   默认每天 **北京时间 20:30**（cron `30 12 * * *`，UTC）运行。如需其他时间，请修改 `.github/workflows/daily.yml` 中的 cron。
+   默认每天 **北京时间 08:30**（cron `30 0 * * *`，UTC）运行。如需其他时间，请修改 `.github/workflows/daily.yml` 中的 cron。
 
 ### 方式二：本地运行
 

@@ -49,7 +49,7 @@ A daily AI news digest generator. It collects AI-related trending items from Hac
 - **📱 Output**
   - **Feishu card (optional)**: grouped by section. Delivery is skipped when no webhook is configured; if a configured webhook fails, the process exits with a nonzero status
   - **RSS feed**: local runs write `output/feed.xml` by default. The bundled workflow runs with `--no-rss` and does not deploy GitHub Pages; host the feed yourself if you want public subscriptions
-  - The bundled workflow runs daily at **22:30 UTC (06:30 Beijing time)**
+  - The bundled workflow runs daily at **00:30 UTC (08:30 Beijing time)**
 
 ## 📸 Preview
 
@@ -81,7 +81,7 @@ The following is **illustrative only**; it shows the card layout, not real outpu
 3. **Choose a provider** (optional): the default is `deepseek`. To switch, add a Repository variable `AI_PROVIDER` on the `Variables` tab with value `openai` or `anthropic`, and make sure the matching key is set.
 4. **Enable workflows** on the `Actions` page.
 5. **Test manually**: `Actions` -> `Daily Hot Tracker` -> `Run workflow`.
-6. **Schedule**: runs daily at 22:30 UTC (cron `30 22 * * *`). Edit the cron in `.github/workflows/daily.yml` to change it.
+6. **Schedule**: runs daily at 00:30 UTC (cron `30 0 * * *`). Edit the cron in `.github/workflows/daily.yml` to change it.
 
 ### Option 2: Run locally
 
