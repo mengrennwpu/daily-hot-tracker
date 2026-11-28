@@ -184,6 +184,7 @@ Product Hunt 会输出 API 的 HTTP 状态码和 GraphQL 错误信息（服务�
 - 截至 2026-09-29，a16z、First Round Review 订阅地址仍返回 404，已保留配置并停用。Anthropic 已改用官网新闻列表；新增并验证 Google DeepMind、Google Research 官方 RSS。Y Combinator、VentureBeat 更新较慢，可能输出 stale 警告。
 - Product Hunt：有 Token 时优先使用官方 API，但本次未使用真实 Token 验证该路径。公开页面兜底依赖当前首页结构，可能被机器人验证拦截，且拿不到发布时间。API 查询按票数排序、未加日期过滤，是否返回当日新品尚未验证。
 - Reddit RSS 经常被限流（HTTP 429）。`Retry-After` 过长时直接跳过而不等待，因此单次运行可能缺少部分社区。
+- The Verge 使用官方全站 RSS 并参加关键词筛选，MIT Tech Review 使用官方 AI 栏目 RSS。两者的官方入口请求失败时用 Google News RSS 按出版方兜底；VentureBeat 直接使用这一路径。聚合条目的链接和时间由 Google News 提供。
 - 当天过滤依赖来源提供的发布时间。GitHub Trending、HF 趋势模型等没有发布时间的条目会跳过，当天无合格内容时也会跳过推送。
 - 2026-10-02 新增的 RSS 源、HN 搜索与 Hugging Face 接口在开发环境中网络受限，未能实测，只做了离线解析测试；首次运行请查看日志或 `logs/run-*.json` 里的信源状态，失效的源改为 `enabled: False`。
 - 原文补抓只读静态 HTML，不执行 JavaScript；读不到时退回来源描述，不影响流程。补抓会对候选原文站点各发一次请求。

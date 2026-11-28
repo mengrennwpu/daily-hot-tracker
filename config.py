@@ -3,6 +3,7 @@
 """
 import os
 from typing import List, Dict
+from urllib.parse import urlencode
 
 # ==================== API Keys ====================
 # 从环境变量读取，也可以在 .env 文件中配置
@@ -200,10 +201,16 @@ REDDIT_SUBREDDITS = [
 
 # RSS 订阅源
 # 2026-09-29：404 源保留配置但停用；Anthropic 改用下方 WEB_SOURCES。
-# 单源按最新排序后轮询取样；Y Combinator、VentureBeat 更新较慢，会打印 stale 警告。
+# 单源按最新排序后轮询取样。
 # 2026-10-02：参考 AIHOT industry/sources.json 补充 T1 官方博客与 T2 媒体/个人博客；
 # 新增源未在本仓库环境实测，首次运行请看抓取日志，失效的改为 "enabled": False。
 # category 会参与关键词预筛选：写 "AI" 的源全部条目都会通过；综合性博客写别的分类，让关键词把关。
+def _publisher_news_rss(domain: str) -> str:
+    return "https://news.google.com/rss/search?" + urlencode({
+        "q": f"site:{domain} AI when:7d", "hl": "en-US", "gl": "US", "ceid": "US:en",
+    })
+
+
 RSS_FEEDS: List[Dict] = [
     # T1 官方一手
     {"name": "OpenAI Blog", "url": "https://openai.com/news/rss.xml", "category": "AI", "tier": "T1"},
@@ -218,10 +225,13 @@ RSS_FEEDS: List[Dict] = [
     {"name": "Berkeley AI Research", "url": "https://bair.berkeley.edu/blog/feed.xml", "category": "AI", "tier": "T1"},
     # T2 媒体与个人
     {"name": "TechCrunch AI", "url": "https://techcrunch.com/category/artificial-intelligence/feed/", "category": "AI", "tier": "T2"},
-    {"name": "The Verge AI", "url": "https://www.theverge.com/rss/ai-artificial-intelligence/index.xml", "category": "AI", "tier": "T2"},
+    {"name": "The Verge", "url": "https://www.theverge.com/rss/index.xml", "category": "Tech", "tier": "T2",
+     "fallback_url": _publisher_news_rss("theverge.com"), "fallback_publisher": "The Verge"},
     {"name": "Ars Technica AI", "url": "https://arstechnica.com/ai/feed/", "category": "AI", "tier": "T2"},
-    {"name": "MIT Tech Review AI", "url": "https://www.technologyreview.com/topic/artificial-intelligence/feed", "category": "AI", "tier": "T2"},
-    {"name": "VentureBeat AI", "url": "https://venturebeat.com/category/ai/feed/", "category": "AI", "tier": "T2"},
+    {"name": "MIT Tech Review AI", "url": "https://technologyreview.com/topic/artificial-intelligence/feed/", "category": "AI", "tier": "T2",
+     "fallback_url": _publisher_news_rss("technologyreview.com"), "fallback_publisher": "MIT Technology Review"},
+    {"name": "VentureBeat AI", "url": _publisher_news_rss("venturebeat.com"), "category": "AI", "tier": "T2",
+     "publisher": "VentureBeat"},
     {"name": "The Decoder", "url": "https://the-decoder.com/feed/", "category": "AI", "tier": "T2"},
     {"name": "Simon Willison", "url": "https://simonwillison.net/atom/everything/", "category": "AI", "tier": "T2"},
     {"name": "Import AI", "url": "https://importai.net/feed", "category": "AI", "tier": "T2"},

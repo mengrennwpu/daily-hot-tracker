@@ -26,7 +26,7 @@ MIN_BODY_CHARS = 120
 USER_AGENT = "Mozilla/5.0 (compatible; daily-hot-tracker/1.0; +https://github.com/reformdai/daily-hot-tracker)"
 SKIP_HOSTS = (
     "x.com", "twitter.com", "reddit.com", "youtube.com", "youtu.be",
-    "news.ycombinator.com", "linkedin.com", "facebook.com", "instagram.com", "mp.weixin.qq.com",
+    "news.ycombinator.com", "news.google.com", "linkedin.com", "facebook.com", "instagram.com", "mp.weixin.qq.com",
 )
 # 已自带摘要的来源，不再补抓
 SKIP_SOURCES = ("ArXiv", "Hugging Face Papers")

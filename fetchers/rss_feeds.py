@@ -39,7 +39,14 @@ class RSSFetcher(BaseFetcher):
         items = []
 
         try:
-            feed = fetch_feed(feed_config["url"], f"RSS {feed_config.get('name', feed_config['url'])}")
+            url = feed_config["url"]
+            name = feed_config.get("name", url)
+            publisher = feed_config.get("publisher")
+            feed = fetch_feed(url, f"RSS {name}" + (" via Google News" if publisher else ""))
+            if feed is None and feed_config.get("fallback_url"):
+                url = feed_config["fallback_url"]
+                publisher = feed_config.get("fallback_publisher")
+                feed = fetch_feed(url, f"RSS {name} via Google News")
             if feed is None:
                 return []
             feed_name = feed_config.get("name", feed.feed.get("title", "Unknown"))
@@ -48,10 +55,15 @@ class RSSFetcher(BaseFetcher):
             seen = set()
             for entry in feed.entries:
                 title = clean_text(entry.get("title", ""))
-                url = http_url(entry.get("link", ""), feed_config["url"])
-                if not title or not url or url in seen:
+                if publisher:
+                    actual = (entry.get("source") or {}).get("title", "")
+                    if actual.strip().casefold() != publisher.casefold():
+                        continue
+                    title = title.removesuffix(f" - {actual}").strip()
+                link = http_url(entry.get("link", ""), url)
+                if not title or not link or link in seen:
                     continue
-                seen.add(url)
+                seen.add(link)
                 published_at = entry_time(entry)
 
                 # 获取摘要
@@ -62,7 +74,7 @@ class RSSFetcher(BaseFetcher):
                     description = entry.description
                 
                 # 清理 HTML 标签
-                description = self._clean_html(description)[:500]
+                description = "" if publisher else self._clean_html(description)[:500]
                 
                 # 获取作者
                 author = ""
@@ -74,19 +86,22 @@ class RSSFetcher(BaseFetcher):
                 items.append(ContentItem(
                     id=stable_id("rss", entry.get("id") or entry.get("link", "")),
                     title=title,
-                    url=url,
+                    url=link,
                     source=feed_name,
                     category=category,
                     description=description,
                     author=author,
                     published_at=published_at,
                     extra={
-                        "feed_url": feed_config["url"],
+                        "feed_url": url,
+                        **({"rss_via": "Google News"} if publisher else {}),
                         "rss_update_only": not bool(entry.get("published_parsed")),
                         **({"tier": feed_config["tier"]} if feed_config.get("tier") else {}),
                     }
                 ))
             
+            if publisher:
+                print(f"[RSS {feed_name}] {len(items)} entries matched publisher {publisher}")
             return items
             
         except Exception as e:

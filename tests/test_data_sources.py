@@ -75,6 +75,22 @@ class _PatchedHttp(OfflineTestCase):
         return result, out.getvalue()
 
 
+class RSSPublisherFallbackTest(_PatchedHttp):
+    def test_rss_fallback_keeps_only_expected_publisher(self):
+        feed = RSS_XML.decode().replace("</channel>", """<item>
+          <title>Model launch - Wanted</title><link>https://news.google.com/articles/launch</link>
+          <source>Wanted</source><description>Publisher boilerplate</description></item></channel>""")
+        self.get.side_effect = [_response(403), _response(200, feed.encode())]
+        fetcher = RSSFetcher([{
+            "name": "Wanted", "url": "https://example.com/feed", "category": "AI",
+            "fallback_url": "https://news.google.com/rss/search", "fallback_publisher": "Wanted",
+        }])
+        items, _ = self.run_quietly(fetcher.fetch)
+        self.assertEqual([(x.title, x.description, x.extra["rss_via"]) for x in items],
+                         [("Model launch", "", "Google News")])
+        self.assertEqual(self.get.call_count, 2)
+
+
 class GetWithRetryTest(_PatchedHttp):
 
     def test_uses_explicit_timeout(self):
