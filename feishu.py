@@ -3,6 +3,7 @@
 """
 import base64
 import hmac
+import json
 import time
 import requests
 from datetime import datetime
@@ -115,115 +116,75 @@ class FeishuBot:
 
     SECTION_ORDER = ["模型发布", "产品发布", "行业动态", "论文研究", "技巧与观点"]
 
-    def send_daily_digest(self, items: List[ContentItem], *, day: str = "", label: str = "") -> bool:
+    def send_daily_digest(self, items: List[ContentItem], *, day: str = "") -> bool:
         if not items:
             return False
 
-        elements = []
+        sent_at = datetime.now(BEIJING_TZ)
+        day = day or sent_at.strftime("%Y-%m-%d")
+        sections = {"今日必读": items[:3]}
+        for item in items[3:]:
+            sections.setdefault(item.ai_category or "行业动态", []).append(item)
+        section_names = ["今日必读", *self.SECTION_ORDER]
+        section_names.extend(name for name in sections if name not in section_names)
 
-        today = day or datetime.now(BEIJING_TZ).strftime("%Y-%m-%d")
-        elements.append({
-            "tag": "markdown",
-            "content": f"📅 **{today}** | 精选 {len(items)} 条高价值内容"
-        })
-
-        sections: dict = {}
-        for item in items:
-            cat = item.ai_category or "行业动态"
-            sections.setdefault(cat, []).append(item)
-
-        idx = 0
-        for cat in self.SECTION_ORDER:
-            cat_items = sections.pop(cat, [])
-            if not cat_items:
-                continue
-            icon = self.SECTION_ICONS.get(cat, "📌")
-
-            elements.append({"tag": "hr"})
-            elements.append({
+        # 飞书自定义机器人请求体上限为 20 KB，预留空间给时间戳和签名。
+        # 信息较多时先缩短摘要，再改为标题列表，整期仍只发送一张卡片。
+        for summary_limit, title_limit, include_links in (
+            (140, 160, True), (60, 120, True), (0, 90, True), (0, 48, False)
+        ):
+            elements = [{
                 "tag": "markdown",
-                "content": f"**{icon} {cat}**"
-            })
-
-            for item in cat_items:
-                idx += 1
-                title_text = item.ai_title if item.ai_title else item.title
-                if (item.extra or {}).get("followup"):
-                    title_text = f"🔄 后续 · {title_text}"
-                summary_text = item.ai_summary if item.ai_summary else item.description[:100]
-                source_text = self._format_source(item)
-                if item.published_at is not None:
-                    source_text += f" · {beijing_time(item.published_at):%H:%M} 北京时间"
-                content_md = (
-                    f"**{idx}. [{title_text}]({item.url})**\n"
-                    f"{summary_text}\n"
-                    f"🔗 来源: {source_text} | [查看原文]({item.url}){self._discussion_link(item)}"
-                )
-                elements.append({
-                    "tag": "markdown",
-                    "content": content_md
-                })
-
-        for cat, cat_items in sections.items():
-            if not cat_items:
-                continue
-            icon = self.SECTION_ICONS.get(cat, "📌")
-
-            elements.append({"tag": "hr"})
-            elements.append({
-                "tag": "markdown",
-                "content": f"**{icon} {cat}**"
-            })
-
-            for item in cat_items:
-                idx += 1
-                title_text = item.ai_title if item.ai_title else item.title
-                if (item.extra or {}).get("followup"):
-                    title_text = f"🔄 后续 · {title_text}"
-                summary_text = item.ai_summary if item.ai_summary else item.description[:100]
-                source_text = self._format_source(item)
-                if item.published_at is not None:
-                    source_text += f" · {beijing_time(item.published_at):%H:%M} 北京时间"
-                content_md = (
-                    f"**{idx}. [{title_text}]({item.url})**\n"
-                    f"{summary_text}\n"
-                    f"🔗 来源: {source_text} | [查看原文]({item.url}){self._discussion_link(item)}"
-                )
-                elements.append({
-                    "tag": "markdown",
-                    "content": content_md
-                })
-
-        elements.append({"tag": "hr"})
-        elements.append({
-            "tag": "note",
-            "elements": [{
-                "tag": "plain_text",
-                "content": "🤖 内容由 AI 自动筛选生成，仅供参考"
+                "content": f"**共 {len(items)} 条** · 发送于 {sent_at:%Y-%m-%d %H:%M}（北京时间）",
             }]
-        })
-
-        card = {
-            "config": {
-                "wide_screen_mode": True
-            },
-            "header": {
-                "title": {
-                    "tag": "plain_text",
-                    "content": f"📰 AI 每日精选 · {label}" if label else "📰 AI 每日精选"
+            number = 0
+            for name in section_names:
+                entries = sections.get(name)
+                if not entries:
+                    continue
+                icon = self.SECTION_ICONS.get(name, "📌")
+                rows = [f"**{icon} {name} · {len(entries)} 条**"]
+                for item in entries:
+                    number += 1
+                    title = " ".join((item.ai_title or item.title).split())
+                    if len(title) > title_limit:
+                        title = title[:title_limit - 1] + "…"
+                    if (item.extra or {}).get("followup"):
+                        title = f"🔄 后续 · {title}"
+                    if include_links and item.url:
+                        title = f"[{title}]({item.url})"
+                    source = self._format_source(item)[:40]
+                    timestamp = f"{beijing_time(item.published_at):%H:%M}" if item.published_at else ""
+                    metadata = f"{timestamp} · {source}" if timestamp else source
+                    if summary_limit and include_links:
+                        metadata += self._discussion_link(item)
+                    summary = " ".join((item.ai_summary or item.description or "").split())
+                    if summary_limit and summary:
+                        if len(summary) > summary_limit:
+                            summary = summary[:summary_limit - 1] + "…"
+                        rows.append(f"**{number}. {title}**\n{summary}\n{metadata}")
+                    else:
+                        rows.append(f"**{number}. {title}** · {metadata}")
+                elements.extend([
+                    {"tag": "hr"},
+                    {"tag": "markdown", "content": "\n\n".join(rows)},
+                ])
+            payload = {
+                "msg_type": "interactive",
+                "card": {
+                    "config": {"wide_screen_mode": True},
+                    "header": {
+                        "title": {"tag": "plain_text", "content": f"📰 {day} · AI 每日精选"},
+                        "template": "blue",
+                    },
+                    "elements": elements,
                 },
-                "template": "blue"
-            },
-            "elements": elements
-        }
+            }
+            if len(json.dumps(payload, ensure_ascii=True).encode("utf-8")) <= 19500:
+                return self._send(payload)
+        print("[Feishu] Digest exceeds webhook request size limit")
+        return False
 
-        payload = {
-            "msg_type": "interactive",
-            "card": card
-        }
-
-        return self._send(payload)
-    
     def _format_source(self, item: ContentItem) -> str:
         """格式化来源显示：AIHOT 显示原始信源，其他显示平台名；多源报道时注明来源数"""
         if item.source == "AIHOT" and item.author:

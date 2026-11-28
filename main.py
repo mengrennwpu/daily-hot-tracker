@@ -267,21 +267,13 @@ def push_to_feishu(items: List[ContentItem], day: str, history=None) -> bool:
         return True
     
     bot = FeishuBot()
-    sections = {}
-    for item in items[3:]:
-        sections.setdefault(item.ai_category or "行业动态", []).append(item)
-    cards = [("今日必读", items[:3])]
-    for category, entries in sections.items():
-        cards.extend((category, entries[i:i + 10]) for i in range(0, len(entries), 10))
-
-    for index, (label, entries) in enumerate(cards, 1):
-        if not bot.send_daily_digest(entries, day=day, label=f"{label} {index}/{len(cards)}"):
-            print(f"   ❌ 第 {index}/{len(cards)} 张卡片发送失败")
-            return False
-        if history is not None:
-            history.record(entries)
-            history.save()
-    print(f"   ✅ 推送成功：{len(items)} 条，{len(cards)} 张卡片")
+    if not bot.send_daily_digest(items, day=day):
+        print("   ❌ 日报卡片发送失败")
+        return False
+    if history is not None:
+        history.record(items)
+        history.save()
+    print(f"   ✅ 推送成功：{len(items)} 条，1 张卡片")
     return True
 
 

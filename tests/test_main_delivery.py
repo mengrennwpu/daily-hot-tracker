@@ -76,15 +76,15 @@ class MainDeliveryTest(OfflineTestCase):
             self.assertEqual(self._run(), 0)
         post.assert_called_once()
 
-    def test_split_delivery_records_only_accepted_cards(self):
+    def test_single_delivery_records_all_items_after_acceptance(self):
         entries = _items() + [main.ContentItem(id="fourth", title="Fourth", url="https://example.com/4", source="Test")]
         history = mock.Mock()
         with mock.patch.object(main.config, "FEISHU_WEBHOOK_URL", WEBHOOK), \
-                mock.patch.object(main.FeishuBot, "send_daily_digest", side_effect=[True, False]) as send, \
+                mock.patch.object(main.FeishuBot, "send_daily_digest", return_value=True) as send, \
                 contextlib.redirect_stdout(io.StringIO()):
-            self.assertFalse(main.push_to_feishu(entries, "2026-11-28", history))
-        self.assertEqual(send.call_count, 2)
-        history.record.assert_called_once_with(entries[:3])
+            self.assertTrue(main.push_to_feishu(entries, "2026-11-28", history))
+        send.assert_called_once_with(entries, day="2026-11-28")
+        history.record.assert_called_once_with(entries)
         history.save.assert_called_once()
 
     def test_missing_webhook_is_skipped_successfully(self):
