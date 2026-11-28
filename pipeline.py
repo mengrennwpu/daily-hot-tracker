@@ -28,11 +28,8 @@ def beijing_time(value: datetime) -> datetime:
 
 
 def published_today(item: ContentItem, now: datetime) -> bool:
-    """只接受有发布时间依据的当天条目，排除聚合站的转载时间。"""
-    if item.published_at is None or item.source == "AIHOT" or item.source.startswith("Reddit"):
-        return False
-    extra = item.extra or {}
-    if extra.get("rss_update_only") or (extra.get("hn_url") and item.url != extra["hn_url"]):
+    """按信源上的发布、社区发帖或转载时间筛选北京时间当天的条目。"""
+    if item.published_at is None or (item.extra or {}).get("rss_update_only"):
         return False
     published = beijing_time(item.published_at)
     return published.date() == now.date() and published <= now

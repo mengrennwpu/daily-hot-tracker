@@ -40,13 +40,19 @@ class TodaySelectionTest(OfflineTestCase):
             (datetime(2026, 10, 1, 16), {}, True),
             (datetime(2026, 10, 2, 13), {}, False),
             (NOW, {"rss_update_only": True}, False),
-            (NOW, {"hn_url": "https://news.ycombinator.com/item?id=1"}, False),
+            (NOW, {"hn_url": "https://news.ycombinator.com/item?id=1"}, True),
             (None, {}, False),
         ):
             with self.subTest(timestamp=timestamp, extra=extra):
                 story = item(1, **extra)
                 story.published_at = timestamp
                 self.assertEqual(published_today(story, now), expected)
+
+    def test_accepts_dated_aggregator_posts(self):
+        for source in ("AIHOT", "Reddit r/LocalLLaMA"):
+            with self.subTest(source=source):
+                story = item(1, source=source, hours_ago=0)
+                self.assertTrue(published_today(story, beijing_time(NOW)))
 
 
 def item(i, source="Hacker News", url=None, title=None, score=0, hours_ago=None, **extra):

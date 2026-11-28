@@ -335,7 +335,7 @@ def main():
         
         # 2. 热度归一 → URL/标题去重合并 → 时效过滤 → 综合评分（分级、热度、时效、多源佐证）
         today_items = [item for item in all_items if published_today(item, now)]
-        print(f"\n📅 北京时间 {now:%Y-%m-%d}：{len(today_items)} 条具有当天发布时间的内容")
+        print(f"\n📅 北京时间 {now:%Y-%m-%d}：{len(today_items)} 条当天发布或转载的内容")
         if not today_items:
             if not args.no_log:
                 write_run_log(health, [], [])

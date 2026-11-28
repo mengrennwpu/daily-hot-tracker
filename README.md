@@ -29,7 +29,7 @@ A daily AI news digest generator. It collects AI-related trending items from Hac
   - **Concurrent fetching + source health report**: sources are fetched concurrently with logs grouped per source; each run writes source status, timing and every candidate's ranking signals to `logs/`
   - **Cross-source merging**: items merge by canonical URL (tracking params stripped; arXiv versions and HF Papers unified), then by title similarity; the representative item prefers first-party sources and records how many independent sources covered the story
   - **Rank score**: within-source engagement percentile (platform scores are not comparable) + source tier + 24-hour half-life recency + multi-source corroboration
-  - **Freshness window**: items whose latest sighting is older than 72 hours are dropped by default (undated chart items are kept)
+  - **Freshness**: items must be published or reposted by a source on the current Beijing calendar day. Undated items and regular RSS entries with only an update timestamp are skipped.
   - **Candidate diversity**: of the 40 candidates sent to the model, one source family (e.g. Reddit, ArXiv) can take at most 10
   - **Full-text enrichment**: candidates with thin descriptions get an excerpt of the original page (README for GitHub / HF models), with optional Jina Reader fallback
 
@@ -180,7 +180,7 @@ Product Hunt logs API HTTP status and GraphQL error messages (a configured token
 - As of 2026-09-29 a16z and First Round Review feeds still return 404 and are disabled in config. Anthropic now uses its official news HTML list. Google DeepMind and Google Research RSS feeds were verified and added. Y Combinator and VentureBeat update infrequently and may log a stale warning.
 - Product Hunt: prefer the official API when you have a token; the token path was not tested with a real token in this round. The public-page fallback depends on the current homepage markup and can be blocked by bot challenges; it provides no launch time. The API query orders by votes without a date filter, so whether it returns today's launches has not been verified.
 - Reddit RSS is often rate limited (HTTP 429). Long `Retry-After` values are skipped rather than waited out, so some communities may be missing from a run.
-- The freshness window relies on source timestamps; date-only pages such as Anthropic count as UTC midnight, and chart sources without publish times (GitHub Trending, HF trending models) are not subject to it.
+- The date filter uses each source's publication or repost timestamp. Undated GitHub Trending and Hugging Face trending model entries are skipped.
 - RSS feeds, HN search and Hugging Face endpoints added on 2026-10-02 could not be fetched live from the development sandbox and are covered by offline parsing tests only; check the first run's log or `logs/run-*.json` and set broken feeds to `enabled: False`.
 - Full-text enrichment reads static HTML only (no JavaScript); when a page cannot be read the source description is used. It makes one request per candidate to the original site.
 - Results from a local network do not guarantee the same behavior on GitHub Actions runners.

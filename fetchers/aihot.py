@@ -4,7 +4,7 @@ AIHOT (aihot.virxact.com) 数据源
 公开 API，无需 API key，匿名免费使用。
 """
 import requests
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import List
 from .base import BaseFetcher, ContentItem, stable_id
 
@@ -67,7 +67,7 @@ class AIHotFetcher(BaseFetcher):
                     try:
                         dt = datetime.fromisoformat(pub_str.replace("Z", "+00:00"))
                         # 转为 naive datetime 保持与其他 fetcher 一致
-                        published_at = dt.replace(tzinfo=None)
+                        published_at = dt.astimezone(timezone.utc).replace(tzinfo=None) if dt.tzinfo else dt
                     except Exception:
                         pass
 
