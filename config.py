@@ -12,6 +12,7 @@ DEEPSEEK_API_KEY = os.getenv("DEEPSEEK_API_KEY", "")
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
 ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY", "")
 OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY", "")
+MINIMAX_API_KEY = os.getenv("MINIMAX_API_KEY", "")
 
 # 飞书 Webhook
 FEISHU_WEBHOOK_URL = os.getenv("FEISHU_WEBHOOK_URL", "")
@@ -27,10 +28,15 @@ JINA_API_KEY = os.getenv("JINA_API_KEY", "")
 JINA_READER_FALLBACK = os.getenv("JINA_READER_FALLBACK", "false").lower() == "true"
 
 # ==================== AI 模型配置 ====================
-# 可选: deepseek, openai, anthropic, openrouter
+# 可选: deepseek, openai, anthropic, openrouter, minimax
 AI_PROVIDER = os.getenv("AI_PROVIDER", "deepseek")
 
 AI_MODELS = {
+    "minimax": {
+        "model": os.getenv("MINIMAX_MODEL", "").strip() or "MiniMax-M3.1-Flash",
+        "base_url": "https://api.minimax.io/v1" if os.getenv("MINIMAX_REGION") == "global"
+        else "https://api.minimax.cn/v1",
+    },
     "openrouter": {
         "model": os.getenv("OPENROUTER_MODEL", "").strip() or "openrouter/free",
         "base_url": "https://openrouter.ai/api/v1",

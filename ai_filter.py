@@ -1,6 +1,6 @@
 """
 AI 筛选评分模块
-支持 DeepSeek / OpenAI / Anthropic / OpenRouter
+支持 DeepSeek / OpenAI / Anthropic / OpenRouter / MiniMax
 """
 import json
 import math
@@ -126,6 +126,8 @@ class AIFilter:
             return config.ANTHROPIC_API_KEY
         elif self.provider == "openrouter":
             return config.OPENROUTER_API_KEY
+        elif self.provider == "minimax":
+            return config.MINIMAX_API_KEY
         return ""
     
     def _call_llm(self, prompt: str) -> str:
@@ -140,19 +142,25 @@ class AIFilter:
             return self._call_openai_compatible(prompt, api_key)
     
     def _call_openai_compatible(self, prompt: str, api_key: str) -> str:
-        """调用 OpenAI 兼容 API (OpenAI / DeepSeek / OpenRouter)"""
+        """调用 OpenAI 兼容 API。"""
+        model = self.model_config["model"]
+        payload = {
+            "model": model,
+            "messages": [{"role": "user", "content": prompt}],
+        }
+        if self.provider == "minimax":
+            payload.update(max_completion_tokens=4096, reasoning_split=True)
+            if model == "MiniMax-M3.1-Flash":
+                payload["reasoning_effort"] = "low"
+        else:
+            payload.update(temperature=0.3, max_tokens=2000)
         resp = requests.post(
             f"{self.model_config['base_url']}/chat/completions",
             headers={
                 "Authorization": f"Bearer {api_key}",
                 "Content-Type": "application/json",
             },
-            json={
-                "model": self.model_config["model"],
-                "messages": [{"role": "user", "content": prompt}],
-                "temperature": 0.3,
-                "max_tokens": 2000,
-            },
+            json=payload,
             timeout=60
         )
         resp.raise_for_status()

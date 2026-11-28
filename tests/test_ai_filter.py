@@ -11,6 +11,19 @@ from fetchers.base import ContentItem
 from tests import OfflineTestCase
 
 
+class MiniMaxTests(OfflineTestCase):
+    @mock.patch("ai_filter.requests.post")
+    def test_reads_final_text_and_uses_flash_low_reasoning(self, post):
+        post.return_value.json.return_value = {"choices": [{"message": {
+            "reasoning_content": "internal", "content": "[]",
+        }}]}
+        with mock.patch.object(config, "MINIMAX_API_KEY", "test-key", create=True):
+            self.assertEqual(AIFilter(provider="minimax")._call_llm("test prompt"), "[]")
+        self.assertEqual(post.call_args.args[0], config.AI_MODELS["minimax"]["base_url"] + "/chat/completions")
+        self.assertEqual(post.call_args.kwargs["headers"]["Authorization"], "Bearer test-key")
+        self.assertEqual(post.call_args.kwargs["json"]["reasoning_effort"], "low")
+
+
 class OpenRouterTests(OfflineTestCase):
     @mock.patch("ai_filter.requests.post")
     def test_reports_empty_completion_before_json_parsing(self, post):
