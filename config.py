@@ -224,7 +224,7 @@ RSS_FEEDS: List[Dict] = [
     {"name": "VentureBeat AI", "url": "https://venturebeat.com/category/ai/feed/", "category": "AI", "tier": "T2"},
     {"name": "The Decoder", "url": "https://the-decoder.com/feed/", "category": "AI", "tier": "T2"},
     {"name": "Simon Willison", "url": "https://simonwillison.net/atom/everything/", "category": "AI", "tier": "T2"},
-    {"name": "Import AI", "url": "https://importai.substack.com/feed", "category": "AI", "tier": "T2"},
+    {"name": "Import AI", "url": "https://importai.net/feed", "category": "AI", "tier": "T2"},
     {"name": "Latent Space", "url": "https://www.latent.space/feed", "category": "AI", "tier": "T2"},
     {"name": "Y Combinator", "url": "https://www.ycombinator.com/blog/rss/", "category": "Startup", "tier": "T2"},
     {"name": "a16z", "url": "https://a16z.com/feed/", "category": "VC", "enabled": False},
@@ -235,9 +235,11 @@ RSS_FEEDS: List[Dict] = [
 WEB_SOURCES: List[Dict] = [
     {
         "name": "Anthropic", "url": "https://www.anthropic.com/news", "category": "AI", "tier": "T1",
-        "item_selector": 'a[href^="/news/"]:has(time)',
-        "title_selector": 'span[class*="__title"]',
-        "date_selector": "time",
+        "item_selector": 'div[class$="_summary"]:has(div[class$="_date"])',
+        "link_selector": 'a[href^="/news/"]:has(h3)',
+        "title_selector": "h3",
+        "summary_selector": 'div[class$="_description"]',
+        "date_selector": 'div[class$="_date"]',
         "allow_url_prefixes": ["https://www.anthropic.com/news/"],
     },
 ]

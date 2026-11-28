@@ -55,13 +55,16 @@ class ListSourcesTest(OfflineTestCase):
         self.assertEqual(items[0].published_at, datetime(2026, 9, 29))
 
     def test_anthropic_config_parses_observed_markup(self):
-        html = '''<a href="/news/new-model"><time>Sep 23, 2026</time>
-          <span class="PublicationList-module-scss-module__abc__title body-3">New model</span></a>
+        html = '''<div class="example_summary"><div class="example_title">
+          <a href="/news/new-model"><h3>New model</h3></a></div>
+          <div class="example_description">Model announcement</div>
+          <div class="example_date">Sep 23, 2026</div></div>
           <a href="/news/navigation">News navigation</a>'''
         items, _ = self.fetch(WebListFetcher(config.WEB_SOURCES), response(html, "https://www.anthropic.com/news"))
         self.assertEqual(len(items), 1)
         self.assertEqual(items[0].source, "Anthropic")
         self.assertEqual(items[0].title, "New model")
+        self.assertEqual(items[0].description, "Model announcement")
         self.assertEqual(items[0].published_at, datetime(2026, 9, 23))
 
     def test_web_changed_selector_is_visible(self):

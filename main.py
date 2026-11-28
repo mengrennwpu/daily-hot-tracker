@@ -165,22 +165,29 @@ def matches_keywords(item: ContentItem, patterns: List[re.Pattern]) -> bool:
     return any(p.search(text) for p in patterns)
 
 
-def prefilter_by_keywords(items: List[ContentItem]) -> List[ContentItem]:
+def prefilter_by_keywords(items: List[ContentItem], *, review_misses: bool = False) -> List[ContentItem]:
     """关键词预筛选，再按综合分选出送 AI 的候选（单一来源族有名额上限）"""
     print("\n🔍 关键词预筛选...")
 
     patterns = _keyword_patterns(config.KEYWORDS)
     exempt = set(config.KEYWORD_EXEMPT_SOURCES)
     filtered = []
+    misses = []
 
     for item in items:
         sources = set((item.extra or {}).get("merged_sources") or [item.source])
         if sources & exempt or matches_keywords(item, patterns):
             filtered.append(item)
+        else:
+            misses.append(item)
 
     print(f"   筛选后剩余 {len(filtered)} 条 (原 {len(items)} 条)")
 
     limit = config.AI_CANDIDATE_LIMIT
+    if review_misses and misses and len(filtered) < limit:
+        extra = sort_by_final_score(misses)[:min(5, limit - len(filtered))]
+        filtered.extend(extra)
+        print(f"   补充 {len(extra)} 条未命中关键词的高排名候选，由模型判断相关性")
     if len(filtered) > limit:
         filtered = select_diverse_candidates(filtered, limit, config.MAX_CANDIDATES_PER_FAMILY)
         print(f"   按综合分取前 {limit} 条给 AI 评分（单一来源族最多 {config.MAX_CANDIDATES_PER_FAMILY} 条）")
@@ -352,7 +359,7 @@ def main():
         enhanced_items = apply_quality_score(fresh_items, tiers=config.SOURCE_TIERS)
 
         # 3. 关键词预筛选
-        filtered_items = prefilter_by_keywords(enhanced_items)
+        filtered_items = prefilter_by_keywords(enhanced_items, review_misses=not args.no_ai)
 
         if not filtered_items:
             print("❌ 关键词筛选后无内容")

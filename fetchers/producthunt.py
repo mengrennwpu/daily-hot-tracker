@@ -37,8 +37,8 @@ class ProductHuntFetcher(BaseFetcher):
     def _fetch_with_api(self, limit: int) -> List[ContentItem]:
         """使用官方 API 获取"""
         query = """
-        query {
-            posts(first: %d, order: VOTES) {
+        query($limit: Int!, $after: DateTime!) {
+            posts(first: $limit, postedAfter: $after, order: VOTES) {
                 edges {
                     node {
                         id
@@ -49,6 +49,8 @@ class ProductHuntFetcher(BaseFetcher):
                         commentsCount
                         website
                         createdAt
+                        scheduledAt
+                        featuredAt
                         makers {
                             name
                         }
@@ -63,7 +65,10 @@ class ProductHuntFetcher(BaseFetcher):
                 }
             }
         }
-        """ % limit
+        """
+        beijing = timezone(timedelta(hours=8))
+        after = datetime.now(beijing).replace(hour=0, minute=0, second=0, microsecond=0)
+        after = after.astimezone(timezone.utc).isoformat()
         
         try:
             resp = requests.post(
@@ -72,7 +77,7 @@ class ProductHuntFetcher(BaseFetcher):
                     "Authorization": f"Bearer {self.token}",
                     "Content-Type": "application/json",
                 },
-                json={"query": query},
+                json={"query": query, "variables": {"limit": limit, "after": after}},
                 timeout=15
             )
             # 只打印状态码和 GraphQL message，不输出请求头
@@ -100,7 +105,7 @@ class ProductHuntFetcher(BaseFetcher):
                     author=", ".join(makers) if makers else "",
                     score=node.get("votesCount", 0),
                     comments=node.get("commentsCount", 0),
-                    published_at=self._parse_created_at(node.get("createdAt")),
+                    published_at=self._parse_created_at(node.get("scheduledAt") or node.get("featuredAt") or node.get("createdAt")),
                     extra={
                         "ph_url": node["url"],
                     }

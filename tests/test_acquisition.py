@@ -33,6 +33,13 @@ NOW = datetime(2026, 10, 2, 12, 0)
 
 
 class TodaySelectionTest(OfflineTestCase):
+    def test_ai_can_review_at_most_five_keyword_misses(self):
+        stories = [item(i, title=f"Update {i}") for i in range(8)]
+        with mock.patch.object(main.config, "KEYWORDS", ["AI"]), \
+                mock.patch.object(main.config, "AI_CANDIDATE_LIMIT", 60):
+            self.assertEqual(main.prefilter_by_keywords(stories), [])
+            self.assertEqual(len(main.prefilter_by_keywords(stories, review_misses=True)), 5)
+
     def test_beijing_boundary_and_unverified_timestamps(self):
         now = beijing_time(NOW)
         for timestamp, extra, expected in (

@@ -11,6 +11,8 @@ from .base import BaseFetcher, ContentItem, get_with_retry, stable_id
 def clean_text(value):
     if not isinstance(value, str):
         return ""
+    if "<" not in value and "&" not in value:
+        return " ".join(value.split())
     soup = BeautifulSoup(value, "html.parser")
     for tag in soup(["script", "style"]):
         tag.decompose()

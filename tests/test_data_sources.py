@@ -217,6 +217,21 @@ class RedditTest(_PatchedHttp):
 
 class AIHotCategoryTest(OfflineTestCase):
 
+    def test_uses_v1_items_and_maps_nested_fields(self):
+        fetcher = AIHotFetcher()
+        with mock.patch.object(fetcher.session, "get") as get:
+            get.return_value.json.return_value = {"items": [{
+                "id": "story", "title": "AI news", "category": "opinion",
+                "source": {"name": "Example"}, "originalTitle": "Original",
+                "links": {"original": "https://example.com/story", "aihot": "https://aihot.news/story"},
+                "publishedAt": "2026-11-28T09:00:00+08:00",
+            }]}
+            story, = fetcher.fetch(limit=2)
+        get.assert_called_once_with("https://aihot.news/api/v1/items",
+                                    params={"mode": "selected", "window": "24h", "limit": 2}, timeout=30)
+        self.assertEqual((story.url, story.author, story.extra["title_en"], story.published_at.isoformat()),
+                         ("https://example.com/story", "Example", "Original", "2026-11-28T01:00:00"))
+
     def test_observed_category_aliases(self):
         fetcher = AIHotFetcher()
         with mock.patch.object(fetcher.session, "get") as get:
